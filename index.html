@@ -104,8 +104,6 @@ summary{font-size:22px;font-weight:800;font-stretch:112%;cursor:pointer;min-heig
       <div id="pkgs"></div>
       <div class="row"><button class="pri" id="add" type="button">Add package</button><button id="reset" type="button">Clear all</button></div>
       <div class="extras">
-        <div><label for="remote">Remote area surcharge, LKR</label><input id="remote" type="number" step="0.01" min="0" inputmode="decimal"></div>
-        <div><label for="other">Other surcharge, LKR</label><input id="other" type="number" step="0.01" min="0" inputmode="decimal"></div>
         <div><label for="vat">Tax / VAT %</label><input id="vat" type="number" step="0.01" min="0" inputmode="decimal"></div>
       </div>
     </section>
@@ -114,7 +112,7 @@ summary{font-size:22px;font-weight:800;font-stretch:112%;cursor:pointer;min-heig
       <div class="big" id="total">0</div>
       <div class="prob" id="prob"></div>
       <table class="lines"><tbody id="lines"></tbody></table>
-      <p class="hint">Rate sheets are checked in order: LKR Rate (no peak or fuel), then Special (peak LKR 550/kg), then Zone and Export Base (peak USD 3/kg). Fuel applies to freight plus peak.</p>
+      <p class="hint">Fuel applies to freight plus peak on Special and Export zone packages; LKR Rate packages show 0.</p>
     </aside>
   </div>
 </main>
@@ -194,15 +192,15 @@ summary{font-size:22px;font-weight:800;font-stretch:112%;cursor:pointer;min-heig
     return o;
   }
   function priceAll(pkgs,s){
-    const rows=pkgs.map(p=>pricePkg(p,s.fx)).map((r,i)=>(r.no=i+1,r)).filter(r=>r.status);
+    const rows=pkgs.map(p=>pricePkg(p,s.fx)).map(r=>(r.fuel=r.status==='OK'?r.fuelBase*(s.fuelPct||0)/100:0,r)).map((r,i)=>(r.no=i+1,r)).filter(r=>r.status);
     const bad=rows.find(r=>r.status!=='OK');
     const sum=k=>rows.reduce((a,r)=>a+r[k],0);
     const ok=rows.length>0&&!bad;
     const t={rows,ok,problem:rows.length?bad?('Package '+bad.no+': '+bad.status):'':'Enter at least one package',
       count:rows.length,chg:sum('chg'),freight:ok?sum('freight'):0,peak:ok?sum('peak'):0,fuelBase:ok?sum('fuelBase'):0,
       prem:ok?sum('prem'):0,premCount:rows.filter(r=>r.prem>0).length};
-    t.fuel=t.fuelBase*(s.fuelPct||0)/100;
-    t.sub=t.freight+t.peak+t.fuel+t.prem+(+s.remote||0)+(+s.other||0);
+    t.fuel=ok?sum('fuel'):0;
+    t.sub=t.freight+t.peak+t.fuel+t.prem;
     t.vat=t.sub*(s.vatPct||0)/100;t.total=t.sub+t.vat;
     return t;
   }
@@ -220,7 +218,7 @@ const fmt=(x,d=2)=>Number(x||0).toLocaleString('en-US',{minimumFractionDigits:d,
 const kg=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:2});
 const TYPES=['PKG','Document','Document with Signature'];
 const today=new Date().toISOString().slice(0,10);
-const DEF={fx:345,fuelPct:0,remote:0,other:0,vatPct:0,
+const DEF={fx:345,fuelPct:0,vatPct:0,
   pkgs:[{dest:'United Kingdom',type:'PKG',premium:true,kg:12.3},{dest:'Bangladesh',type:'Document',premium:false,kg:1.2},{dest:'Brazil',type:'PKG',premium:false,kg:25.4},{dest:'Afghanistan',type:'PKG',premium:false,kg:3.3}],
   inv:{iName:D.issuer.name||'FITS Express',iAddr:'',iContact:'',ref:'PF-0001',date:today,cName:'',cAddr:'',cContact:''}};
 let S;
@@ -234,7 +232,7 @@ const dl=document.createElement('datalist');dl.id='dests';
 dl.innerHTML=Object.keys(D.zone).sort().map(n=>'<option value="'+esc(n)+'">').join('');
 document.body.appendChild(dl);
 
-const settings=[['fx','fx'],['fuel','fuelPct'],['remote','remote'],['other','other'],['vat','vatPct']];
+const settings=[['fx','fx'],['fuel','fuelPct'],['vat','vatPct']];
 for(const[id,k]of settings){$(id).value=S[k];$(id).addEventListener('input',e=>{S[k]=parseFloat(e.target.value)||0;update()})}
 for(const k of Object.keys(DEF.inv)){$(k).value=S.inv[k]||'';$(k).addEventListener('input',e=>{S.inv[k]=e.target.value;update()})}
 
@@ -262,44 +260,34 @@ function pkgMeta(r){
   const rate=r.perKg?`LKR ${fmt(r.rate)}/kg`:'slab rate';
   let s=`<span><b>${esc(r.tariff)}</b></span><span>Chargeable <b>${kg(r.chg)} kg</b></span><span>${rate}</span><span>Freight <b>LKR ${fmt(r.freight)}</b></span>`;
   if(r.peak)s+=`<span>Peak <b>LKR ${fmt(r.peak)}</b></span>`;
+  s+=`<span>Fuel <b>LKR ${fmt(r.fuelBase*(S.fuelPct||0)/100)}</b></span>`;
   if(r.premium)s+=r.premNote?`<span class="err">Premium not offered</span>`:`<span>Premium <b>LKR ${fmt(r.prem)}</b></span>`;
   return s;
 }
 let T;
 function update(){
-  const s={fx:S.fx,fuelPct:S.fuelPct,remote:S.remote,other:S.other,vatPct:S.vatPct};
+  const s={fx:S.fx,fuelPct:S.fuelPct,vatPct:S.vatPct};
   const all=S.pkgs.map(p=>calc.pricePkg(p,S.fx));
   all.forEach((r,i)=>{const m=$('m'+i);if(m)m.innerHTML=pkgMeta(r)});
   T=calc.priceAll(S.pkgs,s);
   $('total').innerHTML=T.ok?`<small>LKR</small> ${fmt(T.total)}`:'<small>LKR</small> –';
   $('prob').textContent=T.ok?'':T.problem;
-  const L=[
-    ['Freight',`${T.count} package${T.count===1?'':'s'}, ${kg(T.chg)} kg chargeable`,T.freight],
-    ['Peak surcharge','Special LKR '+fmt(D.cfg.peakSpecialLKR,0)+'/kg, export zones USD '+fmt(D.cfg.peakZoneUSD)+'/kg',T.peak],
-    ['Fuel surcharge',fmt(S.fuelPct)+'% of LKR '+fmt(T.fuelBase),T.fuel],
-    ['Premium service',T.premCount+' package'+(T.premCount===1?'':'s'),T.prem],
-    ['Remote area surcharge','',+S.remote||0],['Other surcharge','',+S.other||0],
-    ['Tax / VAT',fmt(S.vatPct)+'%',T.vat]];
+  const L=[['Freight','',T.freight],['Peak surcharge','',T.peak],['Fuel surcharge','',T.fuel],['Premium service','',T.prem],['Tax / VAT','',T.vat]];
   $('lines').innerHTML=L.filter((l,i)=>i<4||l[2]).map(l=>`<tr><td>${l[0]}<span class="note">${esc(l[1])}</span></td><td>${fmt(l[2])}</td></tr>`).join('')+`<tr class="t"><td>Total, LKR</td><td>${fmt(T.ok?T.total:0)}</td></tr>`;
   renderInv();save();
 }
 function renderInv(){
   const I=S.inv,rows=T.rows;
   const d=I.date?new Date(I.date+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
-  const prow=rows.map(r=>`<tr><td>${r.no}</td><td>${esc(r.dest)}</td><td>${esc(r.type)}</td><td>${r.premium?'Yes':'No'}</td><td class="n">${kg(r.kg)}</td><td class="n">${r.chg?kg(r.chg):''}</td><td>${esc(r.tariff)}</td><td class="n">${r.status!=='OK'?esc(r.status):r.perKg?fmt(r.rate):'Slab rate'}</td><td class="n">${r.status==='OK'?fmt(r.freight):''}</td><td class="n">${r.status==='OK'&&r.peak?fmt(r.peak):''}</td><td class="n">${r.status==='OK'&&r.premium?(r.premNote?'Not offered':fmt(r.prem)):''}</td></tr>`).join('');
-  const sl=[
-    [T.ok?`Freight: ${T.count} package${T.count===1?'':'s'} (see package details above)`:'Freight: '+T.problem,kg(T.ok?T.chg:0)+' kg',T.freight],
-    [`Peak surcharge (Special: LKR ${fmt(D.cfg.peakSpecialLKR,0)}/kg; Export zones: USD ${fmt(D.cfg.peakZoneUSD)}/kg)`,'',T.peak],
-    ['Fuel surcharge (% of freight + peak, Special and Export zone packages)',fmt(S.fuelPct)+'%',T.fuel],
-    [`Premium service: ${T.premCount} package${T.premCount===1?'':'s'} (USD per kg × chargeable kg × FX ${fmt(S.fx)})`,'',T.prem],
-    ['Remote area surcharge','Fixed',+S.remote||0],['Other surcharge','Fixed',+S.other||0]];
+  const prow=rows.map(r=>`<tr><td>${r.no}</td><td>${esc(r.dest)}</td><td>${esc(r.type)}</td><td>${r.premium?'Yes':'No'}</td><td class="n">${kg(r.kg)}</td><td class="n">${r.chg?kg(r.chg):''}</td><td>${esc(r.tariff)}</td><td class="n">${r.status!=='OK'?esc(r.status):r.perKg?fmt(r.rate):'Slab rate'}</td><td class="n">${r.status==='OK'?fmt(r.freight):''}</td><td class="n">${r.status==='OK'&&r.peak?fmt(r.peak):''}</td><td class="n">${r.status==='OK'&&r.premium?(r.premNote?'Not offered':fmt(r.prem)):''}</td><td class="n">${r.status==='OK'?fmt(r.fuel):''}</td></tr>`).join('');
+  const sl=[[T.ok?'Freight':'Freight: '+T.problem,kg(T.ok?T.chg:0)+' kg',T.freight],['Peak Surcharge','',T.peak],['Fuel Surcharge',fmt(S.fuelPct)+'%',T.fuel],['Premium Service','',T.prem]];
   const B=D.issuer.bank||{};
   $('inv').innerHTML=`
   <div class="hd"><div><h3>PRO FORMA INVOICE</h3><div style="margin-top:8px"><div class="lab">Issued by</div><b>${esc(I.iName)}</b><br>${esc(I.iAddr)}${I.iAddr?'<br>':''}${esc(I.iContact)}</div></div>
   <div class="kv"><span>Pro forma reference no.</span><span>${esc(I.ref)}</span><span>Date issued</span><span>${esc(d)}</span><span>Currency</span><span>LKR</span><span>FX rate (LKR per 1 USD)</span><span>${fmt(S.fx)}</span></div></div>
   <div class="two"><div><div class="lab">Customer</div><b>${esc(I.cName)||'&nbsp;'}</b><br>${esc(I.cAddr)}${I.cAddr?'<br>':''}${esc(I.cContact)}</div>
   <div class="kv" style="align-self:start"><span>Number of packages</span><span>${T.count}</span><span>Total chargeable weight</span><span>${kg(T.chg)} kg</span><span>Packages with premium service</span><span>${T.premCount}</span></div></div>
-  <div class="scroll"><table><thead><tr><th>Pkg</th><th>Destination</th><th>Type</th><th>Premium</th><th class="n">Actual kg</th><th class="n">Chg. kg</th><th>Tariff</th><th class="n">Rate (LKR)</th><th class="n">Freight</th><th class="n">Peak</th><th class="n">Premium</th></tr></thead><tbody>${prow}</tbody></table></div>
+  <div class="scroll"><table><thead><tr><th>Pkg</th><th>Destination</th><th>Type</th><th>Premium</th><th class="n">Actual kg</th><th class="n">Chg. kg</th><th>Tariff</th><th class="n">Rate (LKR)</th><th class="n">Freight</th><th class="n">Peak</th><th class="n">Premium</th><th class="n">Fuel</th></tr></thead><tbody>${prow}</tbody></table></div>
   <div class="scroll"><table><thead><tr><th>Description</th><th class="n">Rate / weight</th><th class="n">Amount (LKR)</th></tr></thead><tbody>
   ${sl.map(l=>`<tr><td>${esc(l[0])}</td><td class="n">${esc(l[1])}</td><td class="n">${fmt(l[2])}</td></tr>`).join('')}
   <tr><td>Subtotal</td><td></td><td class="n">${fmt(T.sub)}</td></tr>
