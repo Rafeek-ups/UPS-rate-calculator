@@ -76,9 +76,14 @@ summary{font-size:22px;font-weight:800;font-stretch:112%;cursor:pointer;min-heig
 .inv th{text-align:left;font-size:12px;color:#555;font-weight:600;border-bottom:1.5px solid #111;padding:6px 6px 6px 0}
 .inv td{border-bottom:1px solid #ddd;padding:6px 6px 6px 0;vertical-align:top}
 .inv .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.inv table.pk2{font-size:12px}
+.inv table.pk2{font-size:12.5px;table-layout:fixed;min-width:640px}
 .inv table.pk2 th,.inv table.pk2 td{padding:5px 5px 5px 0}
-.inv table.pk2 td:nth-child(2),.inv table.pk2 td:nth-child(3){overflow-wrap:anywhere;min-width:5em}
+.inv table.pk2 .w{overflow-wrap:anywhere}
+.inv table.pk2 thead tr:first-child th{border-bottom:0;padding-bottom:0}
+.inv table.pk2 .r1 td{border-bottom:0;padding-bottom:0}
+.inv table.pk2 .r1 td[rowspan]{border-bottom:1px solid #ddd}
+.inv table.pk2 .r2 td{color:#333}
+.inv table.pk2 tbody.g{break-inside:avoid}
 .inv tr.t td{font-weight:800;border-top:2px solid #111;border-bottom:0;font-size:15px}
 .inv .foot{display:flex;flex-wrap:wrap;gap:20px 48px;margin-top:18px}
 .inv .muted{color:#666}
@@ -285,7 +290,7 @@ function update(){
 function renderInv(){
   const I=S.inv,rows=T.rows;
   const d=I.date?new Date(I.date+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
-  const prow=rows.map(r=>`<tr><td>${r.no}</td><td>${esc(S.pkgs[r.no-1].tr)}</td><td>${esc(S.pkgs[r.no-1].ref)}</td><td>${esc(r.dest)}</td><td>${esc(r.type)}</td><td>${r.premium?'Yes':'No'}</td><td class="n">${kg(r.kg)}</td><td class="n">${r.chg?kg(r.chg):''}</td><td>${esc(r.tariff)}</td><td class="n">${r.status!=='OK'?esc(r.status):r.perKg?fmt(r.rate):'Slab rate'}</td><td class="n">${r.status==='OK'?fmt(r.freight):''}</td><td class="n">${r.status==='OK'&&r.peak?fmt(r.peak):''}</td><td class="n">${r.status==='OK'&&r.premium?(r.premNote?'Not offered':fmt(r.prem)):''}</td><td class="n">${r.status==='OK'?fmt(r.fuel):''}</td></tr>`).join('');
+  const prow=rows.map(r=>{const P=S.pkgs[r.no-1],ok=r.status==='OK';return `<tbody class="g"><tr class="r1"><td rowspan="2"><b>${r.no}</b></td><td colspan="2" class="w">${esc(P.tr)}</td><td colspan="2" class="w">${esc(P.ref)}</td><td colspan="2">${esc(r.dest)}</td><td>${esc(r.type)}</td><td>${r.premium?'Yes':'No'}</td></tr><tr class="r2"><td class="n">${kg(r.kg)}</td><td class="n">${r.chg?kg(r.chg):''}</td><td>${esc(r.tariff)}</td><td class="n">${!ok?esc(r.status):r.perKg?fmt(r.rate):'Slab rate'}</td><td class="n">${ok?fmt(r.freight):''}</td><td class="n">${ok&&r.peak?fmt(r.peak):''}</td><td class="n">${ok&&r.premium?(r.premNote?'Not offered':fmt(r.prem)):''}</td><td class="n">${ok?fmt(r.fuel):''}</td></tr></tbody>`}).join('');
   const sl=[[T.ok?'Freight':'Freight: '+T.problem,kg(T.ok?T.chg:0)+' kg',T.freight],['Peak Surcharge','',T.peak],['Fuel Surcharge',fmt(S.fuelPct)+'%',T.fuel],['Premium Service','',T.prem]];
   const B=D.issuer.bank||{};
   $('inv').innerHTML=`
@@ -293,7 +298,7 @@ function renderInv(){
   <div class="kv"><span>Pro forma reference no.</span><span>${esc(I.ref)}</span><span>Date issued</span><span>${esc(d)}</span><span>Currency</span><span>LKR</span><span>FX rate (LKR per 1 USD)</span><span>${fmt(S.fx)}</span></div></div>
   <div class="two"><div><div class="lab">Customer</div><b>${esc(I.cName)||'&nbsp;'}</b><br>${esc(I.cAddr)}${I.cAddr?'<br>':''}${esc(I.cContact)}</div>
   <div class="kv" style="align-self:start"><span>Number of packages</span><span>${T.count}</span><span>Total chargeable weight</span><span>${kg(T.chg)} kg</span><span>Packages with premium service</span><span>${T.premCount}</span></div></div>
-  <div class="scroll"><table class="pk2"><thead><tr><th>Pkg</th><th>TR#</th><th>REF</th><th>Destination</th><th>Type</th><th>Prem.</th><th class="n">Act. kg</th><th class="n">Chg. kg</th><th>Tariff</th><th class="n">Rate (LKR)</th><th class="n">Freight</th><th class="n">Peak</th><th class="n">Premium</th><th class="n">Fuel</th></tr></thead><tbody>${prow}</tbody></table></div>
+  <div class="scroll"><table class="pk2"><colgroup><col style="width:5%"><col span="8" style="width:11.875%"></colgroup><thead><tr><th rowspan="2" style="vertical-align:top">Pkg</th><th colspan="2">TR#</th><th colspan="2">REF</th><th colspan="2">Destination</th><th>Type</th><th>Prem.</th></tr><tr class="h2"><th class="n">Act. kg</th><th class="n">Chg. kg</th><th>Tariff</th><th class="n">Rate (LKR)</th><th class="n">Freight</th><th class="n">Peak</th><th class="n">Premium</th><th class="n">Fuel</th></tr></thead>${prow}</table></div>
   <div class="scroll"><table><thead><tr><th>Description</th><th class="n">Rate / weight</th><th class="n">Amount (LKR)</th></tr></thead><tbody>
   ${sl.map(l=>`<tr><td>${esc(l[0])}</td><td class="n">${esc(l[1])}</td><td class="n">${fmt(l[2])}</td></tr>`).join('')}
   <tr><td>Subtotal</td><td></td><td class="n">${fmt(T.sub)}</td></tr>
