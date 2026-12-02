@@ -222,13 +222,14 @@ const fmt=(x,d=2)=>Number(x||0).toLocaleString('en-US',{minimumFractionDigits:d,
 const kg=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:2});
 const TYPES=['PKG','Document','Document with Signature'];
 const today=new Date().toISOString().slice(0,10);
-const DEF={fx:345,fuelPct:0,vatPct:0,
+const DEF={v:2,fx:345,fuelPct:50,vatPct:0,
   pkgs:[{dest:'United Kingdom',type:'PKG',premium:true,kg:12.3},{dest:'Bangladesh',type:'Document',premium:false,kg:1.2},{dest:'Brazil',type:'PKG',premium:false,kg:25.4},{dest:'Afghanistan',type:'PKG',premium:false,kg:3.3}],
   inv:{iName:D.issuer.name||'FITS Express',iAddr:'',iContact:'',ref:'PF-0001',date:today,cName:'',cAddr:'',cContact:''}};
 let S;
 try{S=JSON.parse(localStorage.getItem('pe-calc-v1'))}catch(e){}
 if(!S||!Array.isArray(S.pkgs))S=JSON.parse(JSON.stringify(DEF));
 S.inv=Object.assign({},DEF.inv,S.inv);
+if(!(S.v>=2)){S.fuelPct=50;S.v=2}
 const save=()=>{try{localStorage.setItem('pe-calc-v1',JSON.stringify(S))}catch(e){}};
 
 $('cardname').textContent='Rates from "'+(D.lkrTitle||'rate card')+'", '+Object.keys(D.zone).length+' destinations';
@@ -247,7 +248,7 @@ function renderPkgs(){
     <div class="d"><label for="d${i}">Destination</label><input id="d${i}" data-k="dest" list="dests" autocomplete="off" value="${esc(p.dest)}" placeholder="Start typing a country"></div>
     <div><label for="t${i}">Shipment type</label><select id="t${i}" data-k="type">${TYPES.map(t=>`<option${t===p.type?' selected':''}>${t}</option>`).join('')}</select></div>
     <div><label for="w${i}">Weight, kg</label><input id="w${i}" data-k="kg" type="number" step="0.1" min="0" inputmode="decimal" value="${esc(p.kg)}"></div>
-    <div class="ids"><div><label for="tr${i}">TR#</label><input id="tr${i}" data-k="tr" autocomplete="off" value="${esc(p.tr)}" placeholder="Tracking number"></div><div><label for="rf${i}">REF</label><input id="rf${i}" data-k="ref" autocomplete="off" value="${esc(p.ref)}" placeholder="Any reference"></div></div>
+    <div class="ids"><div><label for="tr${i}">TR#</label><input id="tr${i}" data-k="tr" autocomplete="off" value="${esc(p.tr)}" placeholder="UPS Tracking number"></div><div><label for="rf${i}">REF</label><input id="rf${i}" data-k="ref" autocomplete="off" value="${esc(p.ref)}" placeholder="Any reference"></div></div>
     <div class="meta"><label class="chk"><input type="checkbox" data-k="premium"${p.premium?' checked':''}> Premium service</label><span id="m${i}"></span><button class="x" type="button" data-rm="${i}" aria-label="Remove package ${i+1}">Remove</button></div>
   </div>`).join('');
 }
